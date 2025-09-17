@@ -78,7 +78,7 @@ bool is_file_new = true; // Checks for new file
 double temp_diff;
 
 // Temperature change threshold
-double temp_change;
+double temp_change_thresh;
 
 // Initialize run count for SD card file
 int run_count;
@@ -517,7 +517,8 @@ void loop(void) // Loop (main loop)
   // kalman_filter(x_IMU, p_IMU, q_IMU, r_IMU, yaw_diff, false);
 
   temp_diff = x_temp - init_temp;
-  temp_change = double(0.185) * curr_time - 4.5f; // Calculate temperature change
+  temp_change_thresh
+ = double(0.185) * curr_time - 4.5f; // Calculate temperature change
 
   // Update data array
   // dtostrf(temperature_c, 3, 6, data_buf);
@@ -527,7 +528,8 @@ void loop(void) // Loop (main loop)
   // dtostrf(yaw_diff, 3, 6, data_buf);
   data[2] = temp_diff;
   // dtostrf(x_IMU, 3, 6, data_buf);
-  data[3] = temp_change;
+  data[3] = temp_change_thresh
+;
   // data[4] = String(buck_boost_short_circuit);
   // data[5] = String(buck_boost_overcurrent);
   // data[6] = String(buck_boost_overvoltage);
@@ -562,12 +564,14 @@ void loop(void) // Loop (main loop)
   Serial.print(",");
   Serial.print(temp_diff);
   Serial.print(",");
-  Serial.println(temp_change);
+  Serial.println(temp_change_thresh
+);
 
   // Update PID model
   // PID_loop();
 
-  if (temp_diff <= temp_change)
+  if (temp_diff <= temp_change_thresh
+)
   {
     // Stop driving
     stop_driving();
