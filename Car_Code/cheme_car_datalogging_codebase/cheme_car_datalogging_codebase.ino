@@ -2,7 +2,7 @@
 #include <OneWire.h>
 // #include <Wire.h>
 // #include <Adafruit_BNO08x.h>
-#include <DallasTemperature.h>
+//#include <DallasTemperature.h>
 // #include <PID_v1_bc.h>
 #include <Servo.h>
 #include <Adafruit_NeoPixel.h>
@@ -26,8 +26,9 @@
 #define BRAK_SERVO_PWM 13
 #define PROP_SERVO_PWM 4
 
-#define BRAK_TEMP_SENS A1 // Pin for the teperature sensor data line
-
+//#define BRAK_TEMP_SENS A1 // Pin for the teperature sensor data line
+#define TURBIDITY_SENS1 A1
+#define TURBIDITY_SENS2 A2
 // #define BNO08X_RESET -1 // No reset pin for IMU over I2C, only enabled for SPI
 
 // #define BOOST_I2C 0x75 // This is the address when pin on converter is set to LOW
@@ -84,20 +85,23 @@ double temp_change_thresh;
 int run_count;
 
 // variables to store temperature
-double temperature_c; // Current temperature
-double init_temp;     // Initial temperature for differential calculation
+//double temperature_c; // Current temperature
+//double init_temp;     // Initial temperature for differential calculation
 
 // KALMAN FILTER variables
-double x_temp; // Filtered temperature
-double p_temp; // Initial error covariance
+//double x_temp; // Filtered temperature
+//double p_temp; // Initial error covariance
 // double x_IMU;  // Filtered temperature
 // double p_IMU;  // Initial error covariance
 
 // Process noise and measurement noise
-double q_temp; // Process noise covariance
-double r_temp; // Measurement noise covariance
+//double q_temp; // Process noise covariance
+//double r_temp; // Measurement noise covariance
 // double q_IMU;  // Process noise covariance
 // double r_IMU;  // Measurement noise covariance
+double turbidity_v;
+double turbidity_1;
+double turbidity_2;
 
 // Keeping track of time
 double curr_time = 0.0f;
@@ -269,34 +273,35 @@ void start_stir(int stir_pin_1, int stir_pin_2, int speed) // Start stirring mec
 //   }
 // }
 
-void kalman_filter(double x_k, double p_k, double q, double r, double input, bool tempTrue) // Kalman filtering algorithm
-{
-  // Kalman filter prediction
-  double x_k_minus = x_k;     // Predicted next state estimate
-  double p_k_minus = p_k + q; // Predicted error covariance for the next state
 
-  // Kalman filter update
+// void kalman_filter(double x_k, double p_k, double q, double r, double input, bool tempTrue) // Kalman filtering algorithm
+// {
+//   // Kalman filter prediction
+//   double x_k_minus = x_k;     // Predicted next state estimate
+//   double p_k_minus = p_k + q; // Predicted error covariance for the next state
 
-  /* Kalman gain: calculated based on the predicted error covariance
-  and the measurement noise covariance, used to update the
-  state estimate (x_k) and error covariance (p_k) */
-  double k = p_k_minus / (p_k_minus + r); // Kalman gain
+//   // Kalman filter update
 
-  // Comparison with actual sensor reading
-  x_k = x_k_minus + k * (input - x_k_minus); // Updated state estimate
-  p_k = (1 - k) * p_k_minus;                 // Updated error covariance
+//   /* Kalman gain: calculated based on the predicted error covariance
+//   and the measurement noise covariance, used to update the
+//   state estimate (x_k) and error covariance (p_k) */
+//   double k = p_k_minus / (p_k_minus + r); // Kalman gain
 
-  if (tempTrue) // Update state for temperature sensor or IMU accordingly
-  {
-    x_temp = x_k;
-    p_temp = p_k;
-  }
-  else
-  {
-    // x_IMU = x_k;
-    // p_IMU = p_k;
-  }
-}
+//   // Comparison with actual sensor reading
+//   x_k = x_k_minus + k * (input - x_k_minus); // Updated state estimate
+//   p_k = (1 - k) * p_k_minus;                 // Updated error covariance
+
+//   if (tempTrue) // Update state for temperature sensor or IMU accordingly
+//   {
+//     x_temp = x_k;
+//     p_temp = p_k;
+//   }
+//   else
+//   {
+//     // x_IMU = x_k;
+//     // p_IMU = p_k;
+//   }
+// }
 
 void printer(bool serial_true, double millis_time, double outputs[data_size]) // Output function
 {
@@ -425,10 +430,14 @@ void setup(void) // Setup (executes once)
   start_stir(BRAK_STIR_PWM_1, BRAK_STIR_PWM_2, 255);
   start_stir(PROP_STIR_PWM_1, PROP_STIR_PWM_2, 255);
 
-  temp_sensors.begin();                        // Initialize the DS18B20 sensor
-  temp_sensors.requestTemperatures();          // Request temperature from all devices on the bus
-  init_temp = temp_sensors.getTempCByIndex(0); // Get temperature in Celsius
+  // temp_sensors.begin();                        // Initialize the DS18B20 sensor
+  // temp_sensors.requestTemperatures();          // Request temperature from all devices on the bus
+  // init_temp = temp_sensors.getTempCByIndex(0); // Get temperature in Celsius
+  Serial.begin(115200);
+  analogReference(EXTERNAL);
 
+  pinMode(TURBIDITY_SENS1, INPUT);
+  pinMode(TURBIDITY_SENS2, INPUT);
   // bno08x.begin_I2C();
   // setReports();
 
@@ -503,8 +512,16 @@ void loop(void) // Loop (main loop)
 
   // buck_boost_op_status = check_buck_boost_status();
 
-  temp_sensors.requestTemperatures();              // Request temperature from all devices on the bus
-  temperature_c = temp_sensors.getTempCByIndex(0); // Get temperature in Celsius
+  // temp_sensors.requestTemperatures();              // Request temperature from all devices on the bus
+  // temperature_c = temp_sensors.getTempCByIndex(0); // Get temperature in Celsius
+  turbidity_v = 0.0f;
+  for (int i = 0; i < 5; i++){
+    turbidity_1 = (double)analogRead(TURBIDITY_SENS1) * 4095.0f / 1023.0f;
+    turbidity_2 = (double)analogRead(TURBIDITY_SENS2) * 4095.0f / 1023.0f;
+    turbidity_v += turbidity_1 - turbidity_2;
+
+  }
+  turbidity_v = turbidity_v / 5.0f * 2.0f;
 
   // bno08x.getSensorEvent(&sensor_value);
   // quaternionToEulerRV(&sensor_value.un.arvrStabilizedRV, &ypr, true);
@@ -513,22 +530,22 @@ void loop(void) // Loop (main loop)
   // yaw_diff = yaw - init_yaw;
 
   // Update kalman filters
-  kalman_filter(x_temp, p_temp, q_temp, r_temp, temperature_c, true);
+  // kalman_filter(x_temp, p_temp, q_temp, r_temp, temperature_c, true);
   // kalman_filter(x_IMU, p_IMU, q_IMU, r_IMU, yaw_diff, false);
 
-  temp_diff = x_temp - init_temp;
-  temp_change_thresh
- = double(0.185) * curr_time - 4.5f; // Calculate temperature change
+//   temp_diff = x_temp - init_temp;
+//   temp_change_thresh
+//  = double(0.185) * curr_time - 4.5f; // Calculate temperature change
 
   // Update data array
   // dtostrf(temperature_c, 3, 6, data_buf);
-  data[0] = temperature_c;
+  data[0] = turbidity_v;
   // dtostrf(x_temp, 3, 6, data_buf);
-  data[1] = x_temp;
+  // data[1] = x_temp;
   // dtostrf(yaw_diff, 3, 6, data_buf);
-  data[2] = temp_diff;
+  // data[2] = temp_diff;
   // dtostrf(x_IMU, 3, 6, data_buf);
-  data[3] = temp_change_thresh
+  // data[3] = temp_change_thresh
 ;
   // data[4] = String(buck_boost_short_circuit);
   // data[5] = String(buck_boost_overcurrent);
@@ -558,20 +575,18 @@ void loop(void) // Loop (main loop)
 
   Serial.print(curr_time);
   Serial.print(",");
-  Serial.print(temperature_c);
-  Serial.print(",");
-  Serial.print(x_temp);
-  Serial.print(",");
-  Serial.print(temp_diff);
-  Serial.print(",");
-  Serial.println(temp_change_thresh
-);
+  //Serial.print(temperature_c);
+  //Serial.print(",");
+  //Serial.print(x_temp);
+  //Serial.print(",");
+  Serial.print(turbidity_v);
+  // Serial.print(",");
+  // Serial.println(temp_change_thresh);
 
   // Update PID model
   // PID_loop();
 
-  if (temp_diff <= temp_change_thresh
-)
+  if (temp_diff <= temp_change_thresh)
   {
     // Stop driving
     stop_driving();
